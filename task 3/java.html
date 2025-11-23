@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Library Manager</title>
+  <script src="/_sdk/data_sdk.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      box-sizing: border-box;
+    }
+    
+    * {
+      box-sizing: border-box;
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+ </head>
+ <body class="min-h-full">
+  <div id="app" class="min-h-full p-8"></div>
+  <script>
+    const defaultConfig = {
+      background_color: "#f0f4f8",
+      surface_color: "#ffffff",
+      text_color: "#1a202c",
+      primary_action_color: "#3b82f6",
+      secondary_action_color: "#64748b",
+      font_family: "Inter",
+      font_size: 16,
+      library_title: "Community Library",
+      welcome_message: "Manage your books and members"
+    };
+
+    let config = { ...defaultConfig };
+    let allRecords = [];
+    let activeView = 'books';
+    let isLoading = false;
+
+    const dataHandler = {
+      onDataChanged(data) {
+        allRecords = data;
+        render();
+      }
+    };
+
+    function getBooks() {
+      return allRecords.filter(r => r.type === 'book');
+    }
+
+    function getUsers() {
+      return allRecords.filter(r => r.type === 'user');
+    }
+
+    function getCheckouts() {
+      return allRecords.filter(r => r.type === 'checkout');
+    }
+
+    function render() {
+      const books = getBooks();
+      const users = getUsers();
+      const checkouts = getCheckouts();
+      
+      const customFont = config.font_family || defaultConfig.font_family;
+      const baseSize = config.font_size || defaultConfig.font_size;
+      const baseFontStack = 'system-ui, -apple-system, sans-serif';
+
+      document.getElementById('app').innerHTML = `
+        <div style="background-color: ${config.background_color || defaultConfig.background_color}; min-height: 100%; padding: 2rem; font-family: ${customFont}, ${baseFontStack};">
+          <div style="max-width: 1200px; margin: 0 auto;">
+            <div style="text-align: center; margin-bottom: 3rem;">
+              <h1 style="font-size: ${baseSize * 2}px; font-weight: 700; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 0.5rem;">${config.library_title || defaultConfig.library_title}</h1>
+              <p style="font-size: ${baseSize * 1.1}px; color: ${config.secondary_action_color || defaultConfig.secondary_action_color};">${config.welcome_message || defaultConfig.welcome_message}</p>
+            </div>
+
+            <div style="display: flex; gap: 1rem; margin-bottom: 2rem; justify-content: center; flex-wrap: wrap;">
+              <button onclick="switchView('books')" style="padding: 0.75rem 1.5rem; background-color: ${activeView === 'books' ? config.primary_action_color : config.surface_color}; color: ${activeView === 'books' ? '#ffffff' : config.text_color}; border: 2px solid ${config.primary_action_color}; border-radius: 0.5rem; font-size: ${baseSize}px; font-weight: 600; cursor: pointer; transition: all 0.2s; font-family: ${customFont}, ${baseFontStack};">
+                📚 Books (${books.length})
+              </button>
+              <button onclick="switchView('users')" style="padding: 0.75rem 1.5rem; background-color: ${activeView === 'users' ? config.primary_action_color : config.surface_color}; color: ${activeView === 'users' ? '#ffffff' : config.text_color}; border: 2px solid ${config.primary_action_color}; border-radius: 0.5rem; font-size: ${baseSize}px; font-weight: 600; cursor: pointer; transition: all 0.2s; font-family: ${customFont}, ${baseFontStack};">
+                👥 Members (${users.length})
+              </button>
+              <button onclick="switchView('checkouts')" style="padding: 0.75rem 1.5rem; background-color: ${activeView === 'checkouts' ? config.primary_action_color : config.surface_color}; color: ${activeView === 'checkouts' ? '#ffffff' : config.text_color}; border: 2px solid ${config.primary_action_color}; border-radius: 0.5rem; font-size: ${baseSize}px; font-weight: 600; cursor: pointer; transition: all 0.2s; font-family: ${customFont}, ${baseFontStack};">
+                📋 Checkouts (${checkouts.length})
+              </button>
+            </div>
+
+            <div id="content-area">
+              ${activeView === 'books' ? renderBooksView(books, checkouts) : ''}
+              ${activeView === 'users' ? renderUsersView(users, checkouts) : ''}
+              ${activeView === 'checkouts' ? renderCheckoutsView(checkouts, books, users) : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBooksView(books, checkouts) {
+      const customFont = config.font_family || defaultConfig.font_family;
+      const baseSize = config.font_size || defaultConfig.font_size;
+      const baseFontStack = 'system-ui, -apple-system, sans-serif';
+      const recordCount = allRecords.length;
+
+      return `
+        <div style="background-color: ${config.surface_color || defaultConfig.surface_color}; border-radius: 1rem; padding: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+          <h2 style="font-size: ${baseSize * 1.5}px; font-weight: 700; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 1.5rem; font-family: ${customFont}, ${baseFontStack};">Book Catalog</h2>
+          
+          <form onsubmit="addBook(event)" style="margin-bottom: 2rem; padding: 1.5rem; background-color: ${config.background_color || defaultConfig.background_color}; border-radius: 0.5rem;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+              <div>
+                <label style="display: block; font-size: ${baseSize * 0.85}px; font-weight: 600; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 0.5rem; font-family: ${customFont}, ${baseFontStack};" for="book-title">Title</label>
+                <input type="text" id="book-title" required style="width: 100%; padding: 0.5rem; border: 2px solid ${config.secondary_action_color || defaultConfig.secondary_action_color}; border-radius: 0.375rem; font-size: ${baseSize}px; font-family: ${customFont}, ${baseFontStack};">
+              </div>
+              <div>
+                <label style="display: block; font-size: ${baseSize * 0.85}px; font-weight: 600; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 0.5rem; font-family: ${customFont}, ${baseFontStack};" for="book-author">Author</label>
+                <input type="text" id="book-author" required style="width: 100%; padding: 0.5rem; border: 2px solid ${config.secondary_action_color || defaultConfig.secondary_action_color}; border-radius: 0.375rem; font-size: ${baseSize}px; font-family: ${customFont}, ${baseFontStack};">
+              </div>
+              <div>
+                <label style="display: block; font-size: ${baseSize * 0.85}px; font-weight: 600; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 0.5rem; font-family: ${customFont}, ${baseFontStack};" for="book-isbn">ISBN</label>
+                <input type="text" id="book-isbn" required style="width: 100%; padding: 0.5rem; border: 2px solid ${config.secondary_action_color || defaultConfig.secondary_action_color}; border-radius: 0.375rem; font-size: ${baseSize}px; font-family: ${customFont}, ${baseFontStack};">
+              </div>
+            </div>
+            <button type="submit" ${recordCount >= 999 || isLoading ? 'disabled' : ''} style="padding: 0.75rem 1.5rem; background-color: ${recordCount >= 999 || isLoading ? config.secondary_action_color : config.primary_action_color}; color: #ffffff; border: none; border-radius: 0.5rem; font-size: ${baseSize}px; font-weight: 600; cursor: ${recordCount >= 999 || isLoading ? 'not-allowed' : 'pointer'}; opacity: ${recordCount >= 999 || isLoading ? '0.6' : '1'}; font-family: ${customFont}, ${baseFontStack};">
+              ${isLoading ? 'Adding...' : recordCount >= 999 ? 'Limit Reached (999)' : '➕ Add Book'}
+            </button>
+            ${recordCount >= 999 ? `<p style="color: #ef4444; font-size: ${baseSize * 0.85}px; margin-top: 0.5rem; font-family: ${customFont}, ${baseFontStack};">Maximum limit of 999 records reached. Please delete some items first.</p>` : ''}
+          </form>
+
+          <div style="display: grid; gap: 1rem;">
+            ${books.length === 0 ? `<p style="text-align: center; color: ${config.secondary_action_color || defaultConfig.secondary_action_color}; padding: 2rem; font-size: ${baseSize}px; font-family: ${customFont}, ${baseFontStack};">No books yet. Add your first book above!</p>` : ''}
+            ${books.map(book => {
+              const checkout = checkouts.find(c => c.bookId === book.id);
+              return `
+                <div style="padding: 1.5rem; background-color: ${config.background_color || defaultConfig.background_color}; border-radius: 0.5rem; border-left: 4px solid ${book.available ? '#10b981' : '#ef4444'};">
+                  <div style="display: flex; justify-content: space-between; align-items: start; gap: 1rem; flex-wrap: wrap;">
+                    <div style="flex: 1; min-width: 200px;">
+                      <h3 style="font-size: ${baseSize * 1.2}px; font-weight: 600; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 0.5rem; font-family: ${customFont}, ${baseFontStack};">${book.title}</h3>
+                      <p style="font-size: ${baseSize * 0.9}px; color: ${config.secondary_action_color || defaultConfig.secondary_action_color}; margin-bottom: 0.25rem; font-family: ${customFont}, ${baseFontStack};">by ${book.author}</p>
+                      <p style="font-size: ${baseSize * 0.85}px; color: ${config.secondary_action_color || defaultConfig.secondary_action_color}; font-family: ${customFont}, ${baseFontStack};">ISBN: ${book.isbn}</p>
+                      <div style="margin-top: 0.75rem;">
+                        <span style="display: inline-block; padding: 0.25rem 0.75rem; background-color: ${book.available ? '#10b981' : '#ef4444'}; color: #ffffff; border-radius: 9999px; font-size: ${baseSize * 0.75}px; font-weight: 600; font-family: ${customFont}, ${baseFontStack};">
+                          ${book.available ? '✓ Available' : '✗ Checked Out'}
+                        </span>
+                      </div>
+                    </div>
+                    <button onclick="deleteBook('${book.__backendId}')" ${isLoading ? 'disabled' : ''} style="padding: 0.5rem 1rem; background-color: #ef4444; color: #ffffff; border: none; border-radius: 0.375rem; font-size: ${baseSize * 0.85}px; font-weight: 600; cursor: ${isLoading ? 'not-allowed' : 'pointer'}; opacity: ${isLoading ? '0.6' : '1'}; font-family: ${customFont}, ${baseFontStack}; white-space: nowrap;">
+                      ${isLoading ? 'Deleting...' : '🗑️ Delete'}
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderUsersView(users, checkouts) {
+      const customFont = config.font_family || defaultConfig.font_family;
+      const baseSize = config.font_size || defaultConfig.font_size;
+      const baseFontStack = 'system-ui, -apple-system, sans-serif';
+      const recordCount = allRecords.length;
+
+      return `
+        <div style="background-color: ${config.surface_color || defaultConfig.surface_color}; border-radius: 1rem; padding: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+          <h2 style="font-size: ${baseSize * 1.5}px; font-weight: 700; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 1.5rem; font-family: ${customFont}, ${baseFontStack};">Library Members</h2>
+          
+          <form onsubmit="addUser(event)" style="margin-bottom: 2rem; padding: 1.5rem; background-color: ${config.background_color || defaultConfig.background_color}; border-radius: 0.5rem;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+              <div>
+                <label style="display: block; font-size: ${baseSize * 0.85}px; font-weight: 600; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 0.5rem; font-family: ${customFont}, ${baseFontStack};" for="user-name">Name</label>
+                <input type="text" id="user-name" required style="width: 100%; padding: 0.5rem; border: 2px solid ${config.secondary_action_color || defaultConfig.secondary_action_color}; border-radius: 0.375rem; font-size: ${baseSize}px; font-family: ${customFont}, ${baseFontStack};">
+              </div>
+              <div>
+                <label style="display: block; font-size: ${baseSize * 0.85}px; font-weight: 600; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 0.5rem; font-family: ${customFont}, ${baseFontStack};" for="user-email">Email</label>
+                <input type="email" id="user-email" required style="width: 100%; padding: 0.5rem; border: 2px solid ${config.secondary_action_color || defaultConfig.secondary_action_color}; border-radius: 0.375rem; font-size: ${baseSize}px; font-family: ${customFont}, ${baseFontStack};">
+              </div>
+            </div>
+            <button type="submit" ${recordCount >= 999 || isLoading ? 'disabled' : ''} style="padding: 0.75rem 1.5rem; background-color: ${recordCount >= 999 || isLoading ? config.secondary_action_color : config.primary_action_color}; color: #ffffff; border: none; border-radius: 0.5rem; font-size: ${baseSize}px; font-weight: 600; cursor: ${recordCount >= 999 || isLoading ? 'not-allowed' : 'pointer'}; opacity: ${recordCount >= 999 || isLoading ? '0.6' : '1'}; font-family: ${customFont}, ${baseFontStack};">
+              ${isLoading ? 'Adding...' : recordCount >= 999 ? 'Limit Reached (999)' : '➕ Add Member'}
+            </button>
+            ${recordCount >= 999 ? `<p style="color: #ef4444; font-size: ${baseSize * 0.85}px; margin-top: 0.5rem; font-family: ${customFont}, ${baseFontStack};">Maximum limit of 999 records reached. Please delete some items first.</p>` : ''}
+          </form>
+
+          <div style="display: grid; gap: 1rem;">
+            ${users.length === 0 ? `<p style="text-align: center; color: ${config.secondary_action_color || defaultConfig.secondary_action_color}; padding: 2rem; font-size: ${baseSize}px; font-family: ${customFont}, ${baseFontStack};">No members yet. Add your first member above!</p>` : ''}
+            ${users.map(user => {
+              const userCheckouts = checkouts.filter(c => c.userId === user.id);
+              return `
+                <div style="padding: 1.5rem; background-color: ${config.background_color || defaultConfig.background_color}; border-radius: 0.5rem;">
+                  <div style="display: flex; justify-content: space-between; align-items: start; gap: 1rem; flex-wrap: wrap;">
+                    <div style="flex: 1; min-width: 200px;">
+                      <h3 style="font-size: ${baseSize * 1.2}px; font-weight: 600; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 0.5rem; font-family: ${customFont}, ${baseFontStack};">${user.name}</h3>
+                      <p style="font-size: ${baseSize * 0.9}px; color: ${config.secondary_action_color || defaultConfig.secondary_action_color}; margin-bottom: 0.25rem; font-family: ${customFont}, ${baseFontStack};">📧 ${user.email}</p>
+                      <p style="font-size: ${baseSize * 0.85}px; color: ${config.secondary_action_color || defaultConfig.secondary_action_color}; font-family: ${customFont}, ${baseFontStack};">Member since: ${new Date(user.memberSince).toLocaleDateString()}</p>
+                      <div style="margin-top: 0.75rem;">
+                        <span style="display: inline-block; padding: 0.25rem 0.75rem; background-color: ${config.primary_action_color || defaultConfig.primary_action_color}; color: #ffffff; border-radius: 9999px; font-size: ${baseSize * 0.75}px; font-weight: 600; font-family: ${customFont}, ${baseFontStack};">
+                          ${userCheckouts.length} book${userCheckouts.length !== 1 ? 's' : ''} checked out
+                        </span>
+                      </div>
+                    </div>
+                    <button onclick="deleteUser('${user.__backendId}')" ${isLoading ? 'disabled' : ''} style="padding: 0.5rem 1rem; background-color: #ef4444; color: #ffffff; border: none; border-radius: 0.375rem; font-size: ${baseSize * 0.85}px; font-weight: 600; cursor: ${isLoading ? 'not-allowed' : 'pointer'}; opacity: ${isLoading ? '0.6' : '1'}; font-family: ${customFont}, ${baseFontStack}; white-space: nowrap;">
+                      ${isLoading ? 'Deleting...' : '🗑️ Delete'}
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCheckoutsView(checkouts, books, users) {
+      const customFont = config.font_family || defaultConfig.font_family;
+      const baseSize = config.font_size || defaultConfig.font_size;
+      const baseFontStack = 'system-ui, -apple-system, sans-serif';
+      const recordCount = allRecords.length;
+      const availableBooks = books.filter(b => b.available);
+
+      return `
+        <div style="background-color: ${config.surface_color || defaultConfig.surface_color}; border-radius: 1rem; padding: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+          <h2 style="font-size: ${baseSize * 1.5}px; font-weight: 700; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 1.5rem; font-family: ${customFont}, ${baseFontStack};">Book Checkouts</h2>
+          
+          <form onsubmit="addCheckout(event)" style="margin-bottom: 2rem; padding: 1.5rem; background-color: ${config.background_color || defaultConfig.background_color}; border-radius: 0.5rem;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+              <div>
+                <label style="display: block; font-size: ${baseSize * 0.85}px; font-weight: 600; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 0.5rem; font-family: ${customFont}, ${baseFontStack};" for="checkout-book">Book</label>
+                <select id="checkout-book" required style="width: 100%; padding: 0.5rem; border: 2px solid ${config.secondary_action_color || defaultConfig.secondary_action_color}; border-radius: 0.375rem; font-size: ${baseSize}px; font-family: ${customFont}, ${baseFontStack};">
+                  <option value="">Select a book</option>
+                  ${availableBooks.map(book => `<option value="${book.id}">${book.title} - ${book.author}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label style="display: block; font-size: ${baseSize * 0.85}px; font-weight: 600; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 0.5rem; font-family: ${customFont}, ${baseFontStack};" for="checkout-user">Member</label>
+                <select id="checkout-user" required style="width: 100%; padding: 0.5rem; border: 2px solid ${config.secondary_action_color || defaultConfig.secondary_action_color}; border-radius: 0.375rem; font-size: ${baseSize}px; font-family: ${customFont}, ${baseFontStack};">
+                  <option value="">Select a member</option>
+                  ${users.map(user => `<option value="${user.id}">${user.name}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label style="display: block; font-size: ${baseSize * 0.85}px; font-weight: 600; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 0.5rem; font-family: ${customFont}, ${baseFontStack};" for="checkout-due">Due Date</label>
+                <input type="date" id="checkout-due" required style="width: 100%; padding: 0.5rem; border: 2px solid ${config.secondary_action_color || defaultConfig.secondary_action_color}; border-radius: 0.375rem; font-size: ${baseSize}px; font-family: ${customFont}, ${baseFontStack};">
+              </div>
+            </div>
+            <button type="submit" ${recordCount >= 999 || isLoading || availableBooks.length === 0 || users.length === 0 ? 'disabled' : ''} style="padding: 0.75rem 1.5rem; background-color: ${recordCount >= 999 || isLoading || availableBooks.length === 0 || users.length === 0 ? config.secondary_action_color : config.primary_action_color}; color: #ffffff; border: none; border-radius: 0.5rem; font-size: ${baseSize}px; font-weight: 600; cursor: ${recordCount >= 999 || isLoading || availableBooks.length === 0 || users.length === 0 ? 'not-allowed' : 'pointer'}; opacity: ${recordCount >= 999 || isLoading || availableBooks.length === 0 || users.length === 0 ? '0.6' : '1'}; font-family: ${customFont}, ${baseFontStack};">
+              ${isLoading ? 'Processing...' : recordCount >= 999 ? 'Limit Reached (999)' : availableBooks.length === 0 ? 'No Available Books' : users.length === 0 ? 'No Members' : '📤 Check Out Book'}
+            </button>
+            ${recordCount >= 999 ? `<p style="color: #ef4444; font-size: ${baseSize * 0.85}px; margin-top: 0.5rem; font-family: ${customFont}, ${baseFontStack};">Maximum limit of 999 records reached. Please delete some items first.</p>` : ''}
+          </form>
+
+          <div style="display: grid; gap: 1rem;">
+            ${checkouts.length === 0 ? `<p style="text-align: center; color: ${config.secondary_action_color || defaultConfig.secondary_action_color}; padding: 2rem; font-size: ${baseSize}px; font-family: ${customFont}, ${baseFontStack};">No active checkouts. Check out a book above!</p>` : ''}
+            ${checkouts.map(checkout => {
+              const book = books.find(b => b.id === checkout.bookId);
+              const user = users.find(u => u.id === checkout.userId);
+              const dueDate = new Date(checkout.dueDate);
+              const isOverdue = dueDate < new Date();
+              
+              return `
+                <div style="padding: 1.5rem; background-color: ${config.background_color || defaultConfig.background_color}; border-radius: 0.5rem; border-left: 4px solid ${isOverdue ? '#ef4444' : '#10b981'};">
+                  <div style="display: flex; justify-content: space-between; align-items: start; gap: 1rem; flex-wrap: wrap;">
+                    <div style="flex: 1; min-width: 200px;">
+                      <h3 style="font-size: ${baseSize * 1.2}px; font-weight: 600; color: ${config.text_color || defaultConfig.text_color}; margin-bottom: 0.5rem; font-family: ${customFont}, ${baseFontStack};">${book ? book.title : 'Unknown Book'}</h3>
+                      <p style="font-size: ${baseSize * 0.9}px; color: ${config.secondary_action_color || defaultConfig.secondary_action_color}; margin-bottom: 0.25rem; font-family: ${customFont}, ${baseFontStack};">👤 ${user ? user.name : 'Unknown Member'}</p>
+                      <p style="font-size: ${baseSize * 0.85}px; color: ${config.secondary_action_color || defaultConfig.secondary_action_color}; margin-bottom: 0.25rem; font-family: ${customFont}, ${baseFontStack};">Checked out: ${new Date(checkout.checkoutDate).toLocaleDateString()}</p>
+                      <p style="font-size: ${baseSize * 0.85}px; color: ${isOverdue ? '#ef4444' : config.secondary_action_color}; font-weight: ${isOverdue ? '600' : '400'}; font-family: ${customFont}, ${baseFontStack};">Due: ${dueDate.toLocaleDateString()} ${isOverdue ? '(OVERDUE)' : ''}</p>
+                    </div>
+                    <button onclick="returnBook('${checkout.__backendId}', '${book ? book.__backendId : ''}')" ${isLoading ? 'disabled' : ''} style="padding: 0.5rem 1rem; background-color: ${config.primary_action_color || defaultConfig.primary_action_color}; color: #ffffff; border: none; border-radius: 0.375rem; font-size: ${baseSize * 0.85}px; font-weight: 600; cursor: ${isLoading ? 'not-allowed' : 'pointer'}; opacity: ${isLoading ? '0.6' : '1'}; font-family: ${customFont}, ${baseFontStack}; white-space: nowrap;">
+                      ${isLoading ? 'Processing...' : '📥 Return Book'}
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    async function addBook(event) {
+      event.preventDefault();
+      if (allRecords.length >= 999) return;
+      
+      isLoading = true;
+      render();
+
+      const title = document.getElementById('book-title').value;
+      const author = document.getElementById('book-author').value;
+      const isbn = document.getElementById('book-isbn').value;
+
+      const result = await window.dataSdk.create({
+        id: Date.now().toString(),
+        type: 'book',
+        title,
+        author,
+        isbn,
+        available: true
+      });
+
+      isLoading = false;
+
+      if (result.isOk) {
+        document.getElementById('book-title').value = '';
+        document.getElementById('book-author').value = '';
+        document.getElementById('book-isbn').value = '';
+      }
+    }
+
+    async function deleteBook(backendId) {
+      isLoading = true;
+      render();
+
+      const book = allRecords.find(r => r.__backendId === backendId);
+      if (book) {
+        await window.dataSdk.delete(book);
+      }
+
+      isLoading = false;
+    }
+
+    async function addUser(event) {
+      event.preventDefault();
+      if (allRecords.length >= 999) return;
+      
+      isLoading = true;
+      render();
+
+      const name = document.getElementById('user-name').value;
+      const email = document.getElementById('user-email').value;
+
+      const result = await window.dataSdk.create({
+        id: Date.now().toString(),
+        type: 'user',
+        name,
+        email,
+        memberSince: new Date().toISOString()
+      });
+
+      isLoading = false;
+
+      if (result.isOk) {
+        document.getElementById('user-name').value = '';
+        document.getElementById('user-email').value = '';
+      }
+    }
+
+    async function deleteUser(backendId) {
+      isLoading = true;
+      render();
+
+      const user = allRecords.find(r => r.__backendId === backendId);
+      if (user) {
+        await window.dataSdk.delete(user);
+      }
+
+      isLoading = false;
+    }
+
+    async function addCheckout(event) {
+      event.preventDefault();
+      if (allRecords.length >= 999) return;
+      
+      isLoading = true;
+      render();
+
+      const bookId = document.getElementById('checkout-book').value;
+      const userId = document.getElementById('checkout-user').value;
+      const dueDate = document.getElementById('checkout-due').value;
+
+      const book = allRecords.find(r => r.id === bookId && r.type === 'book');
+      
+      const checkoutResult = await window.dataSdk.create({
+        id: Date.now().toString(),
+        type: 'checkout',
+        bookId,
+        userId,
+        checkoutDate: new Date().toISOString(),
+        dueDate: new Date(dueDate).toISOString()
+      });
+
+      if (checkoutResult.isOk && book) {
+        book.available = false;
+        await window.dataSdk.update(book);
+      }
+
+      isLoading = false;
+
+      if (checkoutResult.isOk) {
+        document.getElementById('checkout-book').value = '';
+        document.getElementById('checkout-user').value = '';
+        document.getElementById('checkout-due').value = '';
+      }
+    }
+
+    async function returnBook(checkoutBackendId, bookBackendId) {
+      isLoading = true;
+      render();
+
+      const checkout = allRecords.find(r => r.__backendId === checkoutBackendId);
+      const book = allRecords.find(r => r.__backendId === bookBackendId);
+
+      if (checkout) {
+        await window.dataSdk.delete(checkout);
+      }
+
+      if (book) {
+        book.available = true;
+        await window.dataSdk.update(book);
+      }
+
+      isLoading = false;
+    }
+
+    function switchView(view) {
+      activeView = view;
+      render();
+    }
+
+    async function onConfigChange(newConfig) {
+      config = { ...config, ...newConfig };
+      render();
+    }
+
+    (async () => {
+      if (window.elementSdk) {
+        window.elementSdk.init({
+          defaultConfig,
+          onConfigChange,
+          mapToCapabilities: (cfg) => ({
+            recolorables: [
+              {
+                get: () => cfg.background_color || defaultConfig.background_color,
+                set: (value) => {
+                  cfg.background_color = value;
+                  window.elementSdk.setConfig({ background_color: value });
+                }
+              },
+              {
+                get: () => cfg.surface_color || defaultConfig.surface_color,
+                set: (value) => {
+                  cfg.surface_color = value;
+                  window.elementSdk.setConfig({ surface_color: value });
+                }
+              },
+              {
+                get: () => cfg.text_color || defaultConfig.text_color,
+                set: (value) => {
+                  cfg.text_color = value;
+                  window.elementSdk.setConfig({ text_color: value });
+                }
+              },
+              {
+                get: () => cfg.primary_action_color || defaultConfig.primary_action_color,
+                set: (value) => {
+                  cfg.primary_action_color = value;
+                  window.elementSdk.setConfig({ primary_action_color: value });
+                }
+              },
+              {
+                get: () => cfg.secondary_action_color || defaultConfig.secondary_action_color,
+                set: (value) => {
+                  cfg.secondary_action_color = value;
+                  window.elementSdk.setConfig({ secondary_action_color: value });
+                }
+              }
+            ],
+            borderables: [],
+            fontEditable: {
+              get: () => cfg.font_family || defaultConfig.font_family,
+              set: (value) => {
+                cfg.font_family = value;
+                window.elementSdk.setConfig({ font_family: value });
+              }
+            },
+            fontSizeable: {
+              get: () => cfg.font_size || defaultConfig.font_size,
+              set: (value) => {
+                cfg.font_size = value;
+                window.elementSdk.setConfig({ font_size: value });
+              }
+            }
+          }),
+          mapToEditPanelValues: (cfg) => new Map([
+            ["library_title", cfg.library_title || defaultConfig.library_title],
+            ["welcome_message", cfg.welcome_message || defaultConfig.welcome_message]
+          ])
+        });
+
+        config = window.elementSdk.config;
+      }
+
+      if (window.dataSdk) {
+        const initResult = await window.dataSdk.init(dataHandler);
+        if (!initResult.isOk) {
+          console.error("Failed to initialize data SDK");
+        }
+      }
+    })();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9a2f728a014eda6d',t:'MTc2Mzg4ODEyNS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
